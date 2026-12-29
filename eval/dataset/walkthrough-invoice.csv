@@ -1,0 +1,9 @@
+Field,Value
+Invoice Number,DEMO-2026-001
+Invoice Date,2026-12-30
+Supplier,Northwind Demo Supplies
+Customer,DocIntel Evaluation Team
+Subtotal,80.00
+Tax,20.00
+Total,100.00
+Currency,USD
