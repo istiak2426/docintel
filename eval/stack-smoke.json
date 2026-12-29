@@ -1,0 +1,58 @@
+{
+  "description": "Synthetic end-to-end smoke test through API, database, worker, and extraction pipeline.",
+  "results": [
+    {
+      "format": "pdf_digital",
+      "document_id": 38,
+      "status": "completed",
+      "fields_correct": 8,
+      "fields_total": 8,
+      "end_to_end_latency_ms": 4464.94
+    },
+    {
+      "format": "pdf_scanned_ocr",
+      "document_id": 39,
+      "status": "completed",
+      "fields_correct": 8,
+      "fields_total": 8,
+      "end_to_end_latency_ms": 8119.25
+    },
+    {
+      "format": "image_ocr",
+      "document_id": 40,
+      "status": "completed",
+      "fields_correct": 8,
+      "fields_total": 8,
+      "end_to_end_latency_ms": 6105.75
+    },
+    {
+      "format": "excel_xlsx",
+      "document_id": 41,
+      "status": "completed",
+      "fields_correct": 8,
+      "fields_total": 8,
+      "end_to_end_latency_ms": 5091.11
+    },
+    {
+      "format": "excel_xls",
+      "document_id": 42,
+      "status": "completed",
+      "fields_correct": 8,
+      "fields_total": 8,
+      "end_to_end_latency_ms": 5075.71
+    },
+    {
+      "format": "csv",
+      "document_id": 43,
+      "status": "completed",
+      "fields_correct": 8,
+      "fields_total": 8,
+      "end_to_end_latency_ms": 6071.81
+    }
+  ],
+  "documents_passed": 6,
+  "fields_correct": 48,
+  "fields_total": 48,
+  "field_accuracy": 1.0,
+  "mean_end_to_end_latency_ms": 5821.43
+}
