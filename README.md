@@ -9,10 +9,12 @@ The API and worker containers run as unprivileged users.
 ## Features
 
 - Upload `.pdf`, `.png`, `.jpg`, `.jpeg`, `.tif`, `.tiff`, `.bmp`, `.xlsx`, `.xlsm`, `.xls`, `.csv`, and `.txt`.
-- Extract digital PDF text; OCR image-only PDF pages and raster images.
+- Select and upload multiple files from the UI; each file is queued independently.
+- Extract digital text from every PDF page; OCR image-only PDF pages and raster images with contrast normalization and upscaling for small images.
 - Read each Excel worksheet as a searchable page; normalize CSV rows to text.
-- Extract invoice number/date, supplier/customer, subtotal, tax, total, and currency with deterministic patterns.
-- Validate required fields and total arithmetic; search extracted text; correct fields; retry failed jobs.
+- Extract invoice number/date, supplier/customer, subtotal, tax, total, currency, and clearly tabular line items with deterministic patterns.
+- Flag missing fields, arithmetic inconsistencies, line-item mismatches, and duplicate supplier/invoice-number pairs for review.
+- Search extracted text with PostgreSQL keyword search; inspect validation errors; correct invoice fields; retry failed jobs.
 - Keep uploads and PostgreSQL data local in Docker volumes/bind mounts.
 
 ## Prerequisites
@@ -44,6 +46,20 @@ Wait until the database is healthy and all services are running.
 | API health | http://localhost:8080/api/health |
 | API Swagger (development Compose profile) | http://localhost:8080/swagger |
 | PostgreSQL | `127.0.0.1:5432`, database/user `docintel` |
+
+### Access from another device on your local network
+
+By default, the UI is reachable only from this computer. To share it on a trusted LAN, set `HOST_BIND_ADDRESS` in `.env` to this computer's LAN IPv4 address (find it with `ipconfig`), then recreate the frontend:
+
+```powershell
+docker compose up --build -d frontend
+```
+
+Open `http://<HOST_BIND_ADDRESS>:3000` from another device on the same network. Only the frontend port is bound to that address; the API and database remain bound to localhost or the private Compose network. This prototype has no login, so anyone who can reach the UI can upload, view, and correct documents. Use only on a trusted network with synthetic or approved files, and do not configure router port forwarding.
+
+### Free static assessment demo
+
+The root `render.yaml` deploys the React UI as a free Render static site with `VITE_DEMO_MODE=true`. It displays synthetic invoice data only; uploads, live extraction, retries, and corrections are disabled. It is not a deployment of the API, worker, database, or a complete document-processing application.
 
 Upload a test document in the UI, or use the API:
 
@@ -115,8 +131,10 @@ Set-Location ..
 
 ## Known limitations / next production steps
 
-- Invoice extraction is a baseline rule-based parser; layouts, languages, currencies, handwriting, and multi-invoice pages need broader labeled data and validation.
+- Extraction is a rule-based baseline, not an LLM or trained invoice model. It returns null for unmatched fields and only extracts line items from clearly delimited tables; arbitrary layouts, languages, currencies, handwriting, and multiple invoices on one page need broader labeled data and validation.
 - Tesseract currently uses its installed English language data by default.
-- Embedding storage is reserved in the schema; this prototype does not generate semantic vectors. Search uses PostgreSQL full-text search.
-- Local Compose has no authentication, TLS termination, malware scanning, tenant isolation, retention policy, or object-store encryption. Add these controls before any shared or production deployment.
-- Evaluation fixtures are synthetic and small. Collect consented, representative ground truth before reporting a production accuracy claim.
+- Search is keyword-based PostgreSQL full-text search. The pgvector schema is reserved for future use; semantic embeddings/search are not implemented.
+- Multi-file selection uploads files sequentially, not as one atomic batch. API limits are 50 MB per file.
+- Compose has no authentication, TLS termination, malware scanning, tenant isolation, retention policy, or object-store encryption. Keep it on a trusted local network and use synthetic/approved documents only; add these controls before any shared or production deployment.
+- The 1,000-page scale, concurrency, and latency under load have not been measured. Evaluation fixtures are synthetic and small; collect consented, representative ground truth before reporting a production accuracy claim.
+- `docs/walkthrough.md` is a recording guide only; record the actual walkthrough before submission.

@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: docintel-static-demo
+    runtime: static
+    plan: free
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_DEMO_MODE
+        value: "true"
