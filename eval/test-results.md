@@ -14,6 +14,7 @@ Run date: 2026-12-29
 | Frontend root page | HTTP 200 |
 | API and worker runtime identities | Non-root: UID 1654 and UID 10001 |
 | Full-stack upload smoke | Passed: 6/6 documents across six formats |
+| Walkthrough CSV fixture parser check | Passed: 8/8 expected fields |
 
 ## Synthetic evaluation
 
