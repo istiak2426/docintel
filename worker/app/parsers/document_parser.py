@@ -87,7 +87,7 @@ def parse_excel(path: str, extension: str) -> list[ParsedPage]:
             for row in sheet.iter_rows(values_only=True):
                 cells = [_format_cell(value) for value in row]
                 if any(cells):
-                    lines.append(" | ".join(cells))
+                    lines.append(_join_cells(cells))
             pages.append(ParsedPage(page_no, "\n".join(lines), "spreadsheet", sheet.title))
     finally:
         workbook.close()
@@ -105,7 +105,7 @@ def _parse_xls(path: str) -> list[ParsedPage]:
             for row_no in range(sheet.nrows):
                 cells = [_format_cell(value) for value in sheet.row_values(row_no)]
                 if any(cells):
-                    lines.append(" | ".join(cells))
+                    lines.append(_join_cells(cells))
             pages.append(ParsedPage(page_no, "\n".join(lines), "spreadsheet", sheet.name))
     finally:
         workbook.release_resources()
@@ -120,3 +120,9 @@ def _format_cell(value: object) -> str:
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     return str(value).strip()
+
+
+def _join_cells(cells: list[str]) -> str:
+    while cells and not cells[-1]:
+        cells.pop()
+    return " | ".join(cells)

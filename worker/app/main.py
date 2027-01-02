@@ -154,6 +154,23 @@ def _extract_page(cur, document_id: int, page_id: int):
         )
         invoice_id = cur.fetchone()[0]
 
+    cur.execute("DELETE FROM line_items WHERE invoice_id=%s", (invoice_id,))
+    for line_no, item in enumerate(invoice["line_items"], start=1):
+        cur.execute(
+            """
+            INSERT INTO line_items(invoice_id, line_no, description, quantity, unit_price, amount)
+            VALUES (%s,%s,%s,%s,%s,%s)
+            """,
+            (
+                invoice_id,
+                line_no,
+                item["description"],
+                item["quantity"],
+                item["unit_price"],
+                item["amount"],
+            ),
+        )
+
     cur.execute("DELETE FROM validation_errors WHERE invoice_id=%s", (invoice_id,))
 
 
@@ -184,15 +201,83 @@ def _validate_document(cur, document_id: int):
             "total": row[7],
             "currency": row[8],
         }
-        errors = validate_invoice(invoice)
+        cur.execute(
+            """
+            SELECT description, quantity, unit_price, amount
+            FROM line_items WHERE invoice_id=%s ORDER BY line_no
+            """,
+            (invoice_id,),
+        )
+        line_items = [
+            {"description": item[0], "quantity": item[1], "unit_price": item[2], "amount": item[3]}
+            for item in cur.fetchall()
+        ]
+        errors = validate_invoice(invoice, line_items)
+
+        invoice_number = invoice["invoice_number"]
+        supplier_name = invoice["supplier_name"]
+        duplicate_ids = []
+        if invoice_number and supplier_name:
+            cur.execute(
+                """
+                SELECT id FROM invoices
+                WHERE id<>%s AND document_id<>%s
+                  AND lower(btrim(invoice_number))=lower(btrim(%s))
+                  AND lower(btrim(supplier_name))=lower(btrim(%s))
+                ORDER BY id
+                """,
+                (invoice_id, document_id, invoice_number, supplier_name),
+            )
+            duplicate_ids = [duplicate[0] for duplicate in cur.fetchall()]
+        if duplicate_ids:
+            duplicate_error = {
+                "rule_code": "duplicate_invoice",
+                "field_name": "invoice_number",
+                "severity": "error",
+                "message": "An invoice with the same supplier and invoice number already exists.",
+            }
+            errors.append(duplicate_error)
+            for duplicate_id in [invoice_id, *duplicate_ids]:
+                cur.execute(
+                    "DELETE FROM validation_errors WHERE invoice_id=%s AND rule_code='duplicate_invoice'",
+                    (duplicate_id,),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO validation_errors(invoice_id, rule_code, field_name, severity, message)
+                    VALUES (%s,%s,%s,%s,%s)
+                    """,
+                    (
+                        duplicate_id,
+                        duplicate_error["rule_code"],
+                        duplicate_error["field_name"],
+                        duplicate_error["severity"],
+                        duplicate_error["message"],
+                    ),
+                )
+                cur.execute(
+                    "UPDATE invoices SET review_status='needs_review' WHERE id=%s",
+                    (duplicate_id,),
+                )
+                cur.execute(
+                    """
+                    UPDATE documents SET status='needs_review'
+                    WHERE id=(SELECT document_id FROM invoices WHERE id=%s)
+                      AND status='completed'
+                    """,
+                    (duplicate_id,),
+                )
+
         for error in errors:
+            if error["rule_code"] == "duplicate_invoice":
+                continue
             cur.execute(
                 "INSERT INTO validation_errors(invoice_id, rule_code, field_name, severity, message) "
                 "VALUES (%s,%s,%s,%s,%s)",
                 (invoice_id, error["rule_code"], error["field_name"], error["severity"], error["message"]),
             )
-            if error["severity"] == "error":
-                document_needs_review = True
+        if errors:
+            document_needs_review = True
         status = "needs_review" if errors else "auto_approved"
         cur.execute("UPDATE invoices SET review_status=%s WHERE id=%s", (status, invoice_id))
 

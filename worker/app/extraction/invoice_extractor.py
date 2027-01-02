@@ -14,7 +14,64 @@ def extract_invoice(text: str) -> dict[str, object | None]:
         "tax": _money(_match(r"\b(?:tax|vat)\b" + LABEL_SEPARATOR + r"([^\r\n]+)", text)),
         "total": _money(_match(r"\b(?:grand\s*total|total)\b" + LABEL_SEPARATOR + r"([^\r\n]+)", text)),
         "currency": _currency(text),
+        "line_items": _extract_line_items(text),
     }
+
+
+def _extract_line_items(text: str) -> list[dict[str, object | None]]:
+    lines = text.splitlines()
+    for header_index, line in enumerate(lines):
+        header = _split_table_row(line)
+        if not header:
+            continue
+
+        columns = [_header_column(cell) for cell in header]
+        if not {"description", "quantity", "amount"}.issubset(columns):
+            continue
+
+        indexes = {column: columns.index(column) for column in set(columns) if column}
+        items = []
+        for row in lines[header_index + 1:]:
+            if re.search(r"\b(?:sub\s*total|tax|vat|grand\s*total|total)\b", row, re.IGNORECASE):
+                break
+            cells = _split_table_row(row)
+            if not cells or max(indexes.values()) >= len(cells):
+                continue
+
+            description = cells[indexes["description"]].strip()
+            quantity = _money(cells[indexes["quantity"]])
+            amount = _money(cells[indexes["amount"]])
+            unit_price = _money(cells[indexes["unit_price"]]) if "unit_price" in indexes else None
+            if description and quantity is not None and amount is not None:
+                items.append({
+                    "description": description,
+                    "quantity": quantity,
+                    "unit_price": unit_price,
+                    "amount": amount,
+                })
+        return items
+    return []
+
+
+def _split_table_row(line: str) -> list[str] | None:
+    if "|" in line:
+        return [cell.strip() for cell in line.split("|")]
+    if "\t" in line:
+        return [cell.strip() for cell in line.split("\t")]
+    return None
+
+
+def _header_column(value: str) -> str | None:
+    normalized = re.sub(r"[^a-z]", "", value.casefold())
+    if normalized in {"description", "item", "product", "servicedescription"}:
+        return "description"
+    if normalized in {"quantity", "qty", "units"}:
+        return "quantity"
+    if normalized in {"unitprice", "price", "rate"}:
+        return "unit_price"
+    if normalized in {"amount", "linetotal", "extendedamount"}:
+        return "amount"
+    return None
 
 
 def _match(pattern: str, text: str) -> str | None:

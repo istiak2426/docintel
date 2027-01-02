@@ -1,12 +1,13 @@
 {
-  "generated_at_utc": "2026-12-29T19:48:54.422157+00:00",
+  "generated_at_utc": "2026-12-30T06:27:17.498513+00:00",
   "dataset": "six deterministic synthetic invoice fixtures generated at run time; not a real-world accuracy claim",
   "samples": [
     {
       "format": "pdf_digital",
-      "latency_ms": 97.02,
-      "fields_correct": 8,
-      "fields_total": 8,
+      "status": "completed",
+      "latency_ms": 85.81,
+      "fields_correct": 9,
+      "fields_total": 9,
       "field_accuracy": 1.0,
       "matched_fields": [
         "invoice_number",
@@ -16,15 +17,17 @@
         "subtotal",
         "tax",
         "total",
-        "currency"
+        "currency",
+        "line_items"
       ],
       "ocr_confidence": []
     },
     {
       "format": "pdf_scanned_ocr",
-      "latency_ms": 1451.44,
-      "fields_correct": 8,
-      "fields_total": 8,
+      "status": "completed",
+      "latency_ms": 2025.2,
+      "fields_correct": 9,
+      "fields_total": 9,
       "field_accuracy": 1.0,
       "matched_fields": [
         "invoice_number",
@@ -34,17 +37,19 @@
         "subtotal",
         "tax",
         "total",
-        "currency"
+        "currency",
+        "line_items"
       ],
       "ocr_confidence": [
-        0.9519
+        0.9565
       ]
     },
     {
       "format": "image_ocr",
-      "latency_ms": 860.94,
-      "fields_correct": 8,
-      "fields_total": 8,
+      "status": "completed",
+      "latency_ms": 943.01,
+      "fields_correct": 9,
+      "fields_total": 9,
       "field_accuracy": 1.0,
       "matched_fields": [
         "invoice_number",
@@ -54,17 +59,19 @@
         "subtotal",
         "tax",
         "total",
-        "currency"
+        "currency",
+        "line_items"
       ],
       "ocr_confidence": [
-        0.9529
+        0.9535
       ]
     },
     {
       "format": "excel_xlsx",
-      "latency_ms": 5.35,
-      "fields_correct": 8,
-      "fields_total": 8,
+      "status": "completed",
+      "latency_ms": 4.53,
+      "fields_correct": 9,
+      "fields_total": 9,
       "field_accuracy": 1.0,
       "matched_fields": [
         "invoice_number",
@@ -74,15 +81,17 @@
         "subtotal",
         "tax",
         "total",
-        "currency"
+        "currency",
+        "line_items"
       ],
       "ocr_confidence": []
     },
     {
       "format": "excel_xls",
-      "latency_ms": 13.78,
-      "fields_correct": 8,
-      "fields_total": 8,
+      "status": "completed",
+      "latency_ms": 14.62,
+      "fields_correct": 9,
+      "fields_total": 9,
       "field_accuracy": 1.0,
       "matched_fields": [
         "invoice_number",
@@ -92,15 +101,17 @@
         "subtotal",
         "tax",
         "total",
-        "currency"
+        "currency",
+        "line_items"
       ],
       "ocr_confidence": []
     },
     {
       "format": "csv",
-      "latency_ms": 2.64,
-      "fields_correct": 8,
-      "fields_total": 8,
+      "status": "completed",
+      "latency_ms": 4.4,
+      "fields_correct": 9,
+      "fields_total": 9,
       "field_accuracy": 1.0,
       "matched_fields": [
         "invoice_number",
@@ -110,18 +121,23 @@
         "subtotal",
         "tax",
         "total",
-        "currency"
+        "currency",
+        "line_items"
       ],
       "ocr_confidence": []
     }
   ],
   "summary": {
     "documents": 6,
-    "fields_correct": 48,
-    "fields_total": 48,
+    "documents_completed": 6,
+    "documents_failed": 0,
+    "document_success_rate": 1.0,
+    "document_failure_rate": 0.0,
+    "fields_correct": 54,
+    "fields_total": 54,
     "field_accuracy": 1.0,
-    "mean_latency_ms": 405.19,
-    "median_latency_ms": 55.4,
-    "max_latency_ms": 1451.44
+    "mean_latency_ms": 512.93,
+    "median_latency_ms": 50.22,
+    "max_latency_ms": 2025.2
   }
 }

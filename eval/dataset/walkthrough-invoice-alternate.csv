@@ -1,0 +1,12 @@
+Field,Value
+Invoice Number,DEMO-2027-002
+Invoice Date,2027-01-02
+Supplier,Contoso Demo Office Supplies
+Customer,DocIntel Evaluation Team
+Subtotal,125.00
+Tax,15.00
+Total,140.00
+Currency,USD
+Description,Quantity,Unit Price,Amount
+Desk lamp,5,15.00,75.00
+Document folders,10,5.00,50.00

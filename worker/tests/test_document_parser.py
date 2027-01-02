@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 import xlwt
 from openpyxl import Workbook
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFont
+from pypdf.errors import PdfReadError
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
@@ -85,12 +86,48 @@ def test_extracts_digital_pdf_text(tmp_path):
     assert "PDF-1" in pages[0].content
 
 
+def test_parses_every_pdf_page(tmp_path):
+    path = tmp_path / "multi-page.pdf"
+    pdf = canvas.Canvas(str(path))
+    pdf.drawString(72, 720, "Invoice Number: PDF-1")
+    pdf.showPage()
+    pdf.drawString(72, 720, "Continuation page")
+    pdf.save()
+
+    pages = parse_document(str(path))
+
+    assert [page.page_no for page in pages] == [1, 2]
+    assert "PDF-1" in pages[0].content
+    assert "Continuation page" in pages[1].content
+
+
+def test_reports_corrupted_pdf(tmp_path):
+    path = tmp_path / "corrupted.pdf"
+    path.write_bytes(b"not a valid PDF")
+
+    with pytest.raises(PdfReadError):
+        parse_document(str(path))
+
+
 def test_ocr_reads_image_invoice(tmp_path):
     path = _draw_invoice(tmp_path / "invoice.png")
 
     page = parse_document(str(path))[0]
 
     assert page.method == "ocr"
+    assert "OCR-1008" in page.content
+    assert page.ocr_confidence is not None and page.ocr_confidence > 0
+
+
+def test_ocr_improves_low_resolution_low_contrast_image(tmp_path):
+    source_path = _draw_invoice(tmp_path / "source.png")
+    path = tmp_path / "degraded.png"
+    with Image.open(source_path) as source:
+        degraded = source.resize((720, 280), Image.Resampling.LANCZOS)
+        ImageEnhance.Contrast(degraded).enhance(0.35).save(path)
+
+    page = parse_document(str(path))[0]
+
     assert "OCR-1008" in page.content
     assert page.ocr_confidence is not None and page.ocr_confidence > 0
 

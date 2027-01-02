@@ -11,6 +11,7 @@ public sealed class DocumentsController(DocumentService service) : ControllerBas
     public IActionResult Health() => Ok(new { status = "ok" });
 
     [HttpPost("documents")]
+    [Consumes("multipart/form-data")]
     [RequestSizeLimit(50 * 1024 * 1024)]
     public async Task<IActionResult> Upload(IFormFile file, CancellationToken cancellationToken)
     {

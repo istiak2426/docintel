@@ -19,8 +19,9 @@ from app.parsers.document_parser import parse_document
 ROOT = Path("/eval")
 FIELDS = (
     "invoice_number", "invoice_date", "supplier_name", "customer_name",
-    "subtotal", "tax", "total", "currency",
+    "subtotal", "tax", "total", "currency", "line_items",
 )
+INVOICE_FIELDS = FIELDS[:-1]
 
 
 def _expected(code: str, supplier: str) -> dict[str, object]:
@@ -33,6 +34,12 @@ def _expected(code: str, supplier: str) -> dict[str, object]:
         "tax": Decimal("20.00"),
         "total": Decimal("100.00"),
         "currency": "USD",
+        "line_items": [{
+            "description": "Evaluation service",
+            "quantity": Decimal("2"),
+            "unit_price": Decimal("40.00"),
+            "amount": Decimal("80.00"),
+        }],
     }
 
 
@@ -42,14 +49,18 @@ def _lines(labels: dict[str, object], run_id: str | None = None) -> list[str]:
         "supplier_name": "Supplier", "customer_name": "Customer",
         "subtotal": "Subtotal", "tax": "Tax", "total": "Total", "currency": "Currency",
     }
-    lines = [f"{names[field]}: {labels[field]}" for field in FIELDS]
+    lines = [f"{names[field]}: {labels[field]}" for field in INVOICE_FIELDS]
+    lines.extend([
+        "Description | Quantity | Unit Price | Amount",
+        "Evaluation service | 2 | 40.00 | 80.00",
+    ])
     if run_id:
         lines.append(f"Batch ID: {run_id}")
     return lines
 
 
 def _make_image(path: Path, labels: dict[str, object], run_id: str | None = None) -> Path:
-    image = Image.new("RGB", (1800, 820), "white")
+    image = Image.new("RGB", (1800, 1100), "white")
     draw = ImageDraw.Draw(image)
     font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 48)
     for line_no, line in enumerate(_lines(labels, run_id)):
@@ -63,8 +74,10 @@ def _make_xlsx(path: Path, labels: dict[str, object], run_id: str | None = None)
     sheet = workbook.active
     sheet.title = "Invoice"
     for line in _lines(labels, run_id):
-        label, value = line.split(": ", 1)
-        sheet.append([label, value])
+        if ": " in line:
+            sheet.append(line.split(": ", 1))
+        else:
+            sheet.append([cell.strip() for cell in line.split("|")])
     workbook.save(path)
 
 
@@ -72,9 +85,9 @@ def _make_xls(path: Path, labels: dict[str, object], run_id: str | None = None):
     workbook = xlwt.Workbook()
     sheet = workbook.add_sheet("Invoice")
     for row_no, line in enumerate(_lines(labels, run_id)):
-        label, value = line.split(": ", 1)
-        sheet.write(row_no, 0, label)
-        sheet.write(row_no, 1, value)
+        cells = line.split(": ", 1) if ": " in line else [cell.strip() for cell in line.split("|")]
+        for column, value in enumerate(cells):
+            sheet.write(row_no, column, value)
     workbook.save(str(path))
 
 
@@ -88,7 +101,11 @@ def _make_csv(path: Path, labels: dict[str, object], run_id: str | None = None):
         writer = csv.writer(handle)
         writer.writerow(["Field", "Value"])
         for field in FIELDS:
+            if field == "line_items":
+                continue
             writer.writerow([names[field], labels[field]])
+        writer.writerow(["Description", "Quantity", "Unit Price", "Amount"])
+        writer.writerow(["Evaluation service", "2", "40.00", "80.00"])
         if run_id:
             writer.writerow(["Batch ID", run_id])
 
@@ -96,7 +113,23 @@ def _make_csv(path: Path, labels: dict[str, object], run_id: str | None = None):
 def _same(field: str, expected: object, actual: object) -> bool:
     if expected is None or actual is None:
         return expected is actual
+    if field == "line_items":
+        if not isinstance(expected, list) or not isinstance(actual, list) or len(expected) != len(actual):
+            return False
+        actual_names = {"unit_price": "unitPrice"}
+        return all(
+            all(
+                _same(key, expected_item.get(key), actual_item.get(actual_names.get(key, key)))
+                for key in ("description", "quantity", "unit_price", "amount")
+            )
+            for expected_item, actual_item in zip(expected, actual)
+        )
     if field in {"subtotal", "tax", "total"}:
+        try:
+            return Decimal(str(expected)) == Decimal(str(actual))
+        except InvalidOperation:
+            return False
+    if field in {"quantity", "unit_price", "amount"}:
         try:
             return Decimal(str(expected)) == Decimal(str(actual))
         except InvalidOperation:
@@ -106,7 +139,8 @@ def _same(field: str, expected: object, actual: object) -> bool:
 
 def generate_cases(temp: Path, run_id: str | None = None) -> list[tuple[str, Path, dict[str, object]]]:
     cases = []
-    digital = _expected("PDF-DIGITAL-001", "Digital PDF Supplier")
+    run_suffix = f"-{run_id}" if run_id else "-001"
+    digital = _expected(f"PDF-DIGITAL{run_suffix}", "Digital PDF Supplier")
     digital_pdf = temp / "digital.pdf"
     pdf = canvas.Canvas(str(digital_pdf))
     for line_no, line in enumerate(_lines(digital, run_id)):
@@ -114,29 +148,29 @@ def generate_cases(temp: Path, run_id: str | None = None) -> list[tuple[str, Pat
     pdf.save()
     cases.append(("pdf_digital", digital_pdf, digital))
 
-    scanned = _expected("PDF-OCR-001", "Scanned PDF Supplier")
+    scanned = _expected(f"PDF-OCR{run_suffix}", "Scanned PDF Supplier")
     scan_image = _make_image(temp / "scanned.png", scanned, run_id)
     scan_pdf = temp / "scanned.pdf"
-    pdf = canvas.Canvas(str(scan_pdf), pagesize=(900, 410))
-    pdf.drawImage(ImageReader(str(scan_image)), 0, 0, width=900, height=410)
+    pdf = canvas.Canvas(str(scan_pdf), pagesize=(900, 550))
+    pdf.drawImage(ImageReader(str(scan_image)), 0, 0, width=900, height=550)
     pdf.save()
     cases.append(("pdf_scanned_ocr", scan_pdf, scanned))
 
-    image_expected = _expected("IMAGE-OCR-001", "Image OCR Supplier")
+    image_expected = _expected(f"IMAGE-OCR{run_suffix}", "Image OCR Supplier")
     image_path = _make_image(temp / "image.png", image_expected, run_id)
     cases.append(("image_ocr", image_path, image_expected))
 
-    xlsx_expected = _expected("EXCEL-XLSX-001", "XLSX Supplier")
+    xlsx_expected = _expected(f"EXCEL-XLSX{run_suffix}", "XLSX Supplier")
     xlsx_path = temp / "invoice.xlsx"
     _make_xlsx(xlsx_path, xlsx_expected, run_id)
     cases.append(("excel_xlsx", xlsx_path, xlsx_expected))
 
-    xls_expected = _expected("EXCEL-XLS-001", "Legacy Excel Supplier")
+    xls_expected = _expected(f"EXCEL-XLS{run_suffix}", "Legacy Excel Supplier")
     xls_path = temp / "invoice.xls"
     _make_xls(xls_path, xls_expected, run_id)
     cases.append(("excel_xls", xls_path, xls_expected))
 
-    csv_expected = _expected("CSV-001", "CSV Supplier")
+    csv_expected = _expected(f"CSV{run_suffix}", "CSV Supplier")
     csv_path = temp / "invoice.csv"
     _make_csv(csv_path, csv_expected, run_id)
     cases.append(("csv", csv_path, csv_expected))
@@ -149,32 +183,52 @@ def run():
         cases = generate_cases(Path(temp_dir))
         for name, path, expected in cases:
             started = time.perf_counter()
-            pages = parse_document(str(path), path.name)
-            parsed_text = "\n".join(page.content for page in pages)
-            actual = extract_invoice(parsed_text)
-            latency_ms = (time.perf_counter() - started) * 1000
-            matches = [field for field in FIELDS if _same(field, expected[field], actual[field])]
-            samples.append(
-                {
-                    "format": name,
-                    "latency_ms": round(latency_ms, 2),
-                    "fields_correct": len(matches),
-                    "fields_total": len(FIELDS),
-                    "field_accuracy": round(len(matches) / len(FIELDS), 4),
-                    "matched_fields": matches,
-                    "ocr_confidence": [page.ocr_confidence for page in pages if page.ocr_confidence is not None],
-                }
-            )
+            try:
+                pages = parse_document(str(path), path.name)
+                parsed_text = "\n".join(page.content for page in pages)
+                actual = extract_invoice(parsed_text)
+                matches = [field for field in FIELDS if _same(field, expected[field], actual[field])]
+                samples.append(
+                    {
+                        "format": name,
+                        "status": "completed",
+                        "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+                        "fields_correct": len(matches),
+                        "fields_total": len(FIELDS),
+                        "field_accuracy": round(len(matches) / len(FIELDS), 4),
+                        "matched_fields": matches,
+                        "ocr_confidence": [page.ocr_confidence for page in pages if page.ocr_confidence is not None],
+                    }
+                )
+            except Exception as exc:
+                samples.append(
+                    {
+                        "format": name,
+                        "status": "failed",
+                        "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+                        "fields_correct": 0,
+                        "fields_total": len(FIELDS),
+                        "field_accuracy": 0,
+                        "matched_fields": [],
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
 
     fields_correct = sum(sample["fields_correct"] for sample in samples)
     fields_total = sum(sample["fields_total"] for sample in samples)
     latencies = [sample["latency_ms"] for sample in samples]
+    documents_completed = sum(sample["status"] == "completed" for sample in samples)
+    documents_failed = len(samples) - documents_completed
     report = {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "dataset": "six deterministic synthetic invoice fixtures generated at run time; not a real-world accuracy claim",
         "samples": samples,
         "summary": {
             "documents": len(samples),
+            "documents_completed": documents_completed,
+            "documents_failed": documents_failed,
+            "document_success_rate": documents_completed / len(samples) if samples else 0,
+            "document_failure_rate": documents_failed / len(samples) if samples else 0,
             "fields_correct": fields_correct,
             "fields_total": fields_total,
             "field_accuracy": round(fields_correct / fields_total, 4) if fields_total else 0,
@@ -194,15 +248,17 @@ def run():
         "This is a small synthetic smoke benchmark, not a production or representative real-world accuracy claim.",
         "",
         f"- Documents: {len(samples)}",
+        f"- Successful / failed documents: {documents_completed} / {documents_failed} "
+        f"({report['summary']['document_success_rate']:.1%} success, {report['summary']['document_failure_rate']:.1%} failure)",
         f"- Exact field accuracy: {fields_correct}/{fields_total} ({report['summary']['field_accuracy']:.1%})",
         f"- Mean / median / max latency: {report['summary']['mean_latency_ms']} / {report['summary']['median_latency_ms']} / {report['summary']['max_latency_ms']} ms",
         "",
-        "| Format | Field accuracy | Latency (ms) |",
-        "|---|---:|---:|",
+        "| Format | Status | Field accuracy | Latency (ms) |",
+        "|---|---|---:|---:|",
     ]
     for sample in samples:
         lines.append(
-            f"| {sample['format']} | {sample['fields_correct']}/{sample['fields_total']} "
+            f"| {sample['format']} | {sample['status']} | {sample['fields_correct']}/{sample['fields_total']} "
             f"({sample['field_accuracy']:.1%}) | {sample['latency_ms']} |"
         )
     lines.extend(

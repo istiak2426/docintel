@@ -13,6 +13,8 @@ def test_extracts_fields_from_text_and_spreadsheet_rows():
         "Subtotal | $1,234.50\n"
         "Tax | $246.90\n"
         "Total | $1,481.40\n"
+        "Description | Quantity | Unit Price | Amount\n"
+        "Consulting | 2 | 100.00 | 200.00\n"
         "Currency | USD"
     )
 
@@ -21,6 +23,12 @@ def test_extracts_fields_from_text_and_spreadsheet_rows():
     assert invoice["subtotal"] == Decimal("1234.50")
     assert invoice["total"] == Decimal("1481.40")
     assert invoice["currency"] == "USD"
+    assert invoice["line_items"] == [{
+        "description": "Consulting",
+        "quantity": Decimal("2"),
+        "unit_price": Decimal("100.00"),
+        "amount": Decimal("200.00"),
+    }]
 
 
 def test_supports_decimal_comma_and_parenthesized_negative():
@@ -42,3 +50,20 @@ def test_validation_flags_missing_total_and_arithmetic_mismatch():
 
     assert any(error["rule_code"] == "required_total" for error in missing_total)
     assert any(error["rule_code"] == "total_mismatch" for error in mismatch)
+
+
+def test_validation_flags_missing_fields_and_line_item_inconsistency():
+    missing_fields = validate_invoice({"invoice_number": "A"})
+    inconsistent_items = validate_invoice(
+        {"subtotal": Decimal("24.00")},
+        [{
+            "description": "Widget",
+            "quantity": Decimal("2"),
+            "unit_price": Decimal("10.00"),
+            "amount": Decimal("25.00"),
+        }],
+    )
+
+    assert any(error["rule_code"] == "required_supplier_name" for error in missing_fields)
+    assert any(error["rule_code"] == "line_item_amount_mismatch" for error in inconsistent_items)
+    assert any(error["rule_code"] == "line_items_subtotal_mismatch" for error in inconsistent_items)

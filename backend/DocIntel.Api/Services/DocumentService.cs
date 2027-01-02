@@ -143,7 +143,7 @@ public sealed class DocumentService(NpgsqlDataSource dataSource, IConfiguration 
             FROM invoices i WHERE i.document_id=$1 ORDER BY i.id
             """, connection);
         invoiceCommand.Parameters.AddWithValue(id);
-        var invoices = new List<object>();
+        var invoices = new List<Dictionary<string, object?>>();
         await using (var reader = await invoiceCommand.ExecuteReaderAsync(cancellationToken))
         {
             while (await reader.ReadAsync(cancellationToken))
@@ -163,6 +163,75 @@ public sealed class DocumentService(NpgsqlDataSource dataSource, IConfiguration 
                     ["currency"] = reader.IsDBNull(10) ? null : reader.GetString(10),
                     ["reviewStatus"] = reader.GetString(11)
                 });
+            }
+        }
+
+        await using (var lineItemCommand = new NpgsqlCommand(
+            """
+            SELECT li.invoice_id, li.line_no, li.description, li.quantity, li.unit_price, li.amount
+            FROM line_items li JOIN invoices i ON i.id=li.invoice_id
+            WHERE i.document_id=$1
+            ORDER BY li.invoice_id, li.line_no
+            """, connection))
+        {
+            lineItemCommand.Parameters.AddWithValue(id);
+            var lineItems = new Dictionary<long, List<object>>();
+            await using var reader = await lineItemCommand.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var invoiceId = reader.GetInt64(0);
+                if (!lineItems.TryGetValue(invoiceId, out var items))
+                {
+                    items = [];
+                    lineItems.Add(invoiceId, items);
+                }
+                items.Add(new
+                {
+                    lineNo = reader.GetInt32(1),
+                    description = reader.IsDBNull(2) ? null : reader.GetString(2),
+                    quantity = reader.IsDBNull(3) ? (decimal?)null : reader.GetDecimal(3),
+                    unitPrice = reader.IsDBNull(4) ? (decimal?)null : reader.GetDecimal(4),
+                    amount = reader.IsDBNull(5) ? (decimal?)null : reader.GetDecimal(5)
+                });
+            }
+            foreach (var invoice in invoices)
+            {
+                var invoiceId = (long)invoice["id"]!;
+                invoice["lineItems"] = lineItems.TryGetValue(invoiceId, out var items) ? items : [];
+            }
+        }
+
+        await using (var errorCommand = new NpgsqlCommand(
+            """
+            SELECT ve.invoice_id, ve.rule_code, ve.field_name, ve.severity, ve.message
+            FROM validation_errors ve JOIN invoices i ON i.id=ve.invoice_id
+            WHERE i.document_id=$1 AND ve.resolved=false
+            ORDER BY ve.invoice_id, ve.id
+            """, connection))
+        {
+            errorCommand.Parameters.AddWithValue(id);
+            var errorsByInvoice = new Dictionary<long, List<object>>();
+            await using var reader = await errorCommand.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var invoiceId = reader.GetInt64(0);
+                if (!errorsByInvoice.TryGetValue(invoiceId, out var errors))
+                {
+                    errors = [];
+                    errorsByInvoice.Add(invoiceId, errors);
+                }
+                errors.Add(new
+                {
+                    ruleCode = reader.GetString(1),
+                    fieldName = reader.IsDBNull(2) ? null : reader.GetString(2),
+                    severity = reader.GetString(3),
+                    message = reader.GetString(4)
+                });
+            }
+            foreach (var invoice in invoices)
+            {
+                var invoiceId = (long)invoice["id"]!;
+                invoice["validationErrors"] = errorsByInvoice.TryGetValue(invoiceId, out var errors) ? errors : [];
             }
         }
 
